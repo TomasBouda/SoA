@@ -62,6 +62,16 @@ internal static class Program
             Environment.Exit(SelfTest.Run());
         }
 
+        // Play.exe -hud off|large|medium|small|tiny [WxH]: the wide screen
+        // HUD written without the window, for scripts and the tests. The
+        // screen is the desktop's size unless one is given.
+        int hud = Array.FindIndex(args, a => a.Equals("-hud", StringComparison.OrdinalIgnoreCase));
+        if (hud >= 0)
+        {
+            Splash.Hide();
+            Environment.Exit(Widescreen.Command(args, hud + 1) ? 0 : 1);
+        }
+
         var app = new Application();
         if (catalog)
         {
@@ -93,6 +103,7 @@ internal sealed class LauncherWindow : Window
     private ComboBox _resolution;
     private ComboBox _mode;
     private const int MODE_WINDOWED = 0, MODE_BORDERLESS = 1, MODE_EXCLUSIVE = 2;
+    private ComboBox _hud;
     private Button _findGame;
     private CheckBox _skipIntro;
     private CheckBox _phong;
@@ -258,6 +269,7 @@ internal sealed class LauncherWindow : Window
         var body = new StackPanel { Margin = new Thickness(26, 20, 26, 4) };
         body.Children.Add(Row("Resolution", _resolution = Combo()));
         body.Children.Add(Row("Display", _mode = Combo()));
+        body.Children.Add(Row("HUD", _hud = Combo()));
         body.Children.Add(Row("Antialiasing", _antialias = Combo()));
         body.Children.Add(Row("Mipmaps", _mipmapping = Combo()));
         body.Children.Add(Row("At startup", _skipIntro = new CheckBox
@@ -705,6 +717,21 @@ internal sealed class LauncherWindow : Window
         _mode.SelectionChanged += (s2, e2) => FillResolutions();
         FillResolutions();
 
+        // The game draws every screen for 800 by 600 and stretches it onto
+        // the window, so on a wide screen the minimap is an ellipse. The
+        // patch gives it a design space of the screen's own aspect: the
+        // mission's HUD unstretched at the size chosen, with more of the world
+        // beside it the smaller it is, and the menus and the bunker centred
+        // at their stock size. Which variant is written follows the
+        // resolution on Play; the exe says which is in now.
+        _hud.Items.Add("Stretched to the screen, as shipped");
+        foreach (string name in Widescreen.Names) _hud.Items.Add("Unstretched, " + name);
+        _hud.ToolTip = "The mission's panels drawn at their true shape, and the menus and the bunker "
+                     + "in the middle of the screen at their stock size. A smaller HUD shows more of the "
+                     + "world and makes the menus smaller with it. A patch in soa.exe and a layout file "
+                     + "beside the game, written when Play is pressed.";
+        _hud.SelectedIndex = HudIndex(_exe);
+
         foreach (string a in new[] { "off", "2x", "4x", "8x" }) _antialias.Items.Add(a);
         string aa = ReadConf("Antialiasing", SectionDirectX);
         int idx = Array.IndexOf(new[] { "off", "2x", "4x", "8x" }, aa);
@@ -735,6 +762,28 @@ internal sealed class LauncherWindow : Window
         _status.Text = CameraOnWasd()
             ? "dgVoodoo in place, controls on WASD."
             : "dgVoodoo in place. Controls will be set when the game starts.";
+    }
+
+    /// The HUD choice the exe holds: the shipped space is the first entry,
+    /// a design height one of the sizes. Until a choice has been made on
+    /// this machine (Play remembers that it was), an exe as shipped means
+    /// the large unstretched HUD, the default.
+    private static int HudIndex(string exe)
+    {
+        try
+        {
+            int w, h;
+            Widescreen.DesignOf(File.ReadAllBytes(exe), out w, out h);
+            if (w == 800 && h == 600)
+            {
+                using (RegistryKey k = Registry.CurrentUser.OpenSubKey(RegKey))
+                    if (k != null && k.GetValue("HudChosen") != null) return 0;
+                return 1;
+            }
+            int index = Array.IndexOf(Widescreen.Heights, h);
+            return index >= 0 ? index + 1 : 1;
+        }
+        catch { return 0; }
     }
 
     private static int CompareResolutions(string a, string b)
@@ -776,14 +825,37 @@ internal sealed class LauncherWindow : Window
 
             // Windowed or not is decided inside soa.exe, so the mode is written
             // into the exe itself before it starts.
+            int clientW = 0, clientH = 0;
+            if (parts.Length == 2)
+            {
+                clientW = int.Parse(parts[0], CultureInfo.InvariantCulture);
+                clientH = int.Parse(parts[1], CultureInfo.InvariantCulture);
+            }
             string patched = ApplyWindowMode(_exe, _mode.SelectedIndex == MODE_WINDOWED,
-                                             _skipIntro.IsChecked == true);
+                                             _skipIntro.IsChecked == true, clientW, clientH);
             if (patched != null)
             {
                 _status.Text = "The window mode could not be set: " + patched;
                 _status.Foreground = Accent;
                 return;
             }
+
+            // The HUD's design space follows the aspect of the resolution
+            // chosen, so it too is written now.
+            HudVariant hud = null;
+            if (_hud.SelectedIndex > 0 && parts.Length == 2)
+                hud = Widescreen.Choose(int.Parse(parts[0], CultureInfo.InvariantCulture),
+                                        int.Parse(parts[1], CultureInfo.InvariantCulture),
+                                        Widescreen.Heights[_hud.SelectedIndex - 1]);
+            string hudProblem = Widescreen.Apply(_exe, _gameDir, hud);
+            if (hudProblem != null)
+            {
+                _status.Text = "The HUD could not be set: " + hudProblem;
+                _status.Foreground = Accent;
+                return;
+            }
+            using (RegistryKey k = Registry.CurrentUser.CreateSubKey(RegKey))
+                if (k != null) k.SetValue("HudChosen", _hud.SelectedIndex, RegistryValueKind.DWord);
 
             StartGame(false);
 
@@ -892,13 +964,53 @@ internal sealed class LauncherWindow : Window
         Patched = new byte[] { 0xE9, 0xAC, 0x00, 0x00, 0x00 },
     };
 
+    // The size of the window. The game creates it 800 by 600 outside the
+    // frame whatever the resolution says (DXAppMain.cpp 0x6280EB, two
+    // immediates on the way to CreateWindowEx) and never resizes it in the
+    // windowed path - so a resolution of 1280 by 720 was rendered into a
+    // client area of 784 by 561. The two immediates get the resolution plus
+    // the frame, and the client area is the resolution.
+    private static readonly PatchSite WindowSizePatch = new PatchSite
+    {
+        Anchor = new byte[] { 0x8B, 0x45, 0x00, 0x51, 0x8B, 0xCD, 0xC7, 0x44, 0x24, 0x24 },
+        Offset = -1, Count = 1,
+        Original = new byte[] { 0x20, 0x03, 0x00, 0x00, 0xC7, 0x44, 0x24, 0x28, 0x58, 0x02, 0x00, 0x00 },
+        Patched = null,
+    };
+
+    [DllImport("user32.dll")]
+    private static extern bool AdjustWindowRectEx(ref Win32Rect rect, uint style, bool menu, uint exStyle);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Win32Rect { public int Left, Top, Right, Bottom; }
+
+    /// The bytes of the two immediates for a client area of this size: the
+    /// frame of an overlapped window (WS_OVERLAPPEDWINDOW) added, or the
+    /// shipped 800 by 600 for no size.
+    private static byte[] WindowSizeBytes(int clientWidth, int clientHeight)
+    {
+        int w = 800, h = 600;
+        if (clientWidth > 0 && clientHeight > 0)
+        {
+            var r = new Win32Rect { Left = 0, Top = 0, Right = clientWidth, Bottom = clientHeight };
+            if (!AdjustWindowRectEx(ref r, 0x00CF0000, false, 0x00040000))
+                r = new Win32Rect { Left = -8, Top = -31, Right = clientWidth + 8, Bottom = clientHeight + 8 };
+            w = r.Right - r.Left; h = r.Bottom - r.Top;
+        }
+        var bytes = new byte[WindowSizePatch.Original.Length];
+        Array.Copy(WindowSizePatch.Original, bytes, bytes.Length);
+        Array.Copy(BitConverter.GetBytes(w), 0, bytes, 0, 4);
+        Array.Copy(BitConverter.GetBytes(h), 0, bytes, 8, 4);
+        return bytes;
+    }
+
     /// The window mode, for anything outside this window that needs it - the
     /// self test runs the game windowed so it does not take the screen.
     internal static bool GameIsWindowed(string exePath) { return IsExeWindowed(exePath); }
 
     internal static string SetGameWindowed(string exePath, bool windowed)
     {
-        return ApplyWindowMode(exePath, windowed, GameSkipsIntro(exePath));
+        return ApplyWindowMode(exePath, windowed, GameSkipsIntro(exePath), 0, 0);
     }
 
     /// Whether soa.exe currently skips the logos and the intro. A build we do
@@ -930,7 +1042,7 @@ internal sealed class LauncherWindow : Window
     }
 
     /// Puts soa.exe into the picked mode. Returns null on success, a message otherwise.
-    private static string ApplyWindowMode(string exePath, bool windowed, bool skipIntro)
+    private static string ApplyWindowMode(string exePath, bool windowed, bool skipIntro, int clientWidth, int clientHeight)
     {
         if (!File.Exists(exePath)) return "soa.exe was not found";
         byte[] data;
@@ -953,6 +1065,19 @@ internal sealed class LauncherWindow : Window
         if (!Patches.Matches(data, intro, wantedIntro))
         {
             Array.Copy(wantedIntro, 0, data, intro, wantedIntro.Length);
+            changed = true;
+        }
+
+        // The window's size: the resolution's when windowed, the shipped one
+        // otherwise. The site is found by its anchor alone, since the bytes
+        // after it are whatever size was written last.
+        int size = Patches.Find(data, new PatchSite { Anchor = WindowSizePatch.Anchor, Offset = -1, Count = 1,
+                                                       Original = new byte[0], Patched = new byte[0] });
+        if (size < 0) return "this is not the build of soa.exe we know";
+        byte[] wantedSize = WindowSizeBytes(windowed ? clientWidth : 0, windowed ? clientHeight : 0);
+        if (!Patches.Matches(data, size, wantedSize))
+        {
+            Array.Copy(wantedSize, 0, data, size, wantedSize.Length);
             changed = true;
         }
 
@@ -1171,7 +1296,7 @@ internal sealed class LauncherWindow : Window
     private static extern bool EnumDisplaySettings(string deviceName, int modeNum, ref DEVMODE devMode);
 
     // The monitor's real mode, independent of the Windows display scaling.
-    private static bool GetDesktopResolution(out int w, out int h)
+    internal static bool GetDesktopResolution(out int w, out int h)
     {
         w = h = 0;
         var dm = new DEVMODE();

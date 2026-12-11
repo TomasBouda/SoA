@@ -36,7 +36,7 @@ From `_public/docs/img/`: `*.png`, `*.jpg`
 - docs/img/bmp1_h.png
 - docs/img/rager_h.png
 
-## `docs/img/patches/` - 8 files
+## `docs/img/patches/` - 10 files
 
 From `_public/docs/img/patches/`: `*.png`, `*.jpg`
 
@@ -44,12 +44,14 @@ From `_public/docs/img/patches/`: `*.png`, `*.jpg`
 - docs/img/patches/airstrike-pings.jpg
 - docs/img/patches/airstrike-ring-menu.jpg
 - docs/img/patches/camera-high.jpg
+- docs/img/patches/hud-unstretched.jpg
 - docs/img/patches/launcher-map.png
 - docs/img/patches/launcher-patches.png
 - docs/img/patches/m34-burst.jpg
 - docs/img/patches/m34-hud-hint.jpg
+- docs/img/patches/menu-centred.jpg
 
-## `research/` - 20 files
+## `research/` - 21 files
 
 The research: architecture.md, cheats.md, TODO.md and the rest.
 
@@ -57,6 +59,7 @@ From `_research/`: `*.md`
 
 - research/architecture.md
 - research/behavior.md
+- research/browser.md
 - research/cheats.md
 - research/classes.md
 - research/dataset-format.md
@@ -76,7 +79,7 @@ From `_research/`: `*.md`
 - research/upscale.md
 - research/weapons.md
 
-## `research/tools/` - 54 files
+## `research/tools/` - 59 files
 
 The tools, this manifest among them.
 
@@ -86,6 +89,7 @@ From `_research/tools/`: `*.py`, `*.ps1`, `addresses.json`, `publish-manifest.js
 - research/tools/addresses.json
 - research/tools/airstrike_inject.py
 - research/tools/build-package.ps1
+- research/tools/bunker_tabs.py
 - research/tools/check.py
 - research/tools/dataset.py
 - research/tools/decode_error.py
@@ -106,9 +110,10 @@ From `_research/tools/`: `*.py`, `*.ps1`, `addresses.json`, `publish-manifest.js
 - research/tools/gen_keys_cs.py
 - research/tools/gen_weapons_doc.py
 - research/tools/gen_weapons_web.py
-- research/tools/hud_contrast.py
+- research/tools/gui_catalog.py
 - research/tools/import_texture.py
 - research/tools/launch_game.ps1
+- research/tools/lay.py
 - research/tools/list_ids.py
 - research/tools/m34_icon.py
 - research/tools/m34_patch.py
@@ -119,6 +124,7 @@ From `_research/tools/`: `*.py`, `*.ps1`, `addresses.json`, `publish-manifest.js
 - research/tools/mission_cheat.py
 - research/tools/mod_m34.py
 - research/tools/monitor-run.ps1
+- research/tools/mute_game.py
 - research/tools/patch_exe.py
 - research/tools/play_bot.py
 - research/tools/probe.py
@@ -133,11 +139,13 @@ From `_research/tools/`: `*.py`, `*.ps1`, `addresses.json`, `publish-manifest.js
 - research/tools/ui_inject.py
 - research/tools/upscale_details.py
 - research/tools/upscale_faces.py
+- research/tools/upscale_hud.py
 - research/tools/upscale_terrain.py
 - research/tools/upscale_textures.py
 - research/tools/who_is.py
+- research/tools/widescreen_hud.py
 
-## `research/tools/launcher/` - 19 files
+## `research/tools/launcher/` - 21 files
 
 The launcher's source.
 
@@ -162,6 +170,8 @@ From `_research/tools/launcher/`: `*.cs`, `catalog.txt`, `soa.ico`
 - research/tools/launcher/Saves.cs
 - research/tools/launcher/SelfTest.cs
 - research/tools/launcher/soa.ico
+- research/tools/launcher/Widescreen.cs
+- research/tools/launcher/WidescreenData.cs
 
 ## `research/tools/launcher/catalog/` - 157 files
 

@@ -206,6 +206,56 @@ def check_patches(exe, failures):
         say('the patches apply and revert byte for byte', 'OK')
 
 
+def check_widescreen(exe, failures):
+    """The launcher's table of the wide screen HUD is what the tool makes,
+    the exe holds nothing at its sites the table does not know, and the
+    patch reverts byte for byte."""
+    sys.path.insert(0, HERE)
+    import widescreen_hud
+
+    work = os.path.join(tempfile.gettempdir(), 'soa-check-widescreen.cs')
+    committed = os.path.join(HERE, 'launcher', 'WidescreenData.cs')
+    widescreen_hud.write_variants(work)
+    same = open(work, encoding='utf-8').read() == open(committed, encoding='utf-8').read()
+    os.remove(work)
+    if not same:
+        say('WidescreenData.cs is not what widescreen_hud.py --variants makes - the launcher is out of step', 'FAIL')
+        failures.append('widescreen table')
+    else:
+        say('the launcher carries the HUD variants the tool makes', 'OK')
+
+    # The launcher refuses to write an exe whose sites hold bytes it does
+    # not know, so the package's exe must hold the shipped bytes there, or
+    # one variant's. The other patches of the package are elsewhere; only
+    # the sites of this one are compared.
+    data = read_exe(exe)
+    stock = open(widescreen_hud.STOCK_EXE, 'rb').read()
+    dw, dh = widescreen_hud.design_of(exe)
+    expect = stock if (dw, dh) == (widescreen_hud.DESIGN_W, widescreen_hud.DESIGN_H) \
+        else widescreen_hud.patched_copy(stock, int(round(dw)), int(round(dh)))
+    aspect, w, h = widescreen_hud.variants()[0]                     # every variant touches the same sites
+    wrong = [o for o, n in widescreen_hud.sites_of(stock, widescreen_hud.patched_copy(stock, w, h))
+             if bytes(data[o:o + n]) != expect[o:o + n]]
+    if wrong:
+        say('soa.exe holds bytes at 0x%X the wide screen table does not know' % wrong[0], 'FAIL')
+        failures.append('widescreen sites')
+    else:
+        say('the exe holds the wide screen sites as shipped, or as one variant', 'OK')
+
+    copy = os.path.join(tempfile.gettempdir(), 'soa-check-widescreen.exe')
+    open(copy, 'wb').write(stock)
+    widescreen_hud.patch_exe(copy, 1067, 600)
+    widescreen_hud.patch_exe(copy, 1920, 1080)
+    widescreen_hud.patch_exe(copy, widescreen_hud.DESIGN_W, widescreen_hud.DESIGN_H)
+    back = open(copy, 'rb').read() == stock
+    os.remove(copy)
+    if not back:
+        say('the wide screen patch does not revert byte for byte', 'FAIL')
+        failures.append('widescreen round trip')
+    else:
+        say('the wide screen patch applies and reverts byte for byte', 'OK')
+
+
 def check_catalog(failures):
     catalog = os.path.join(HERE, 'launcher', 'catalog.txt')
     if not os.path.exists(catalog):
@@ -300,6 +350,8 @@ def main():
     check_addresses(data, pinned, failures)
     print('\npatches')
     check_patches(args.exe, failures)
+    print('\nwide screen HUD')
+    check_widescreen(args.exe, failures)
     print('\ncatalog')
     check_catalog(failures)
 

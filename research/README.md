@@ -36,7 +36,7 @@ tools/translate.py         reads and writes the text resources, and deploys a tr
 tools/read_save.py         reads a save: which mission, which parties, who is in it
 tools/diff_save.py         compares two saves and names whose record changed
 tools/edit_save.py         finds an item in a save and changes it for another
-tools/hud_contrast.py      makes the mission interface easier to read, as loose files
+tools/upscale_hud.py       doubles the mission interface's sheets and pulls their contrast apart, as loose files
 tools/upscale_faces.py     enlarges the portrait sheets, which are 36x50 pixels a face
 tools/diff_memory.py       watches one object in the running game across a change
 tools/check.py             checks the package still does what it claims

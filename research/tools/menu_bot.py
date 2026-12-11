@@ -21,12 +21,14 @@ Usage:
 """
 import argparse
 import ctypes
+import os
 import time
 from ctypes import wintypes
 
 from PIL import Image, ImageChops
 
 import play_bot
+import widescreen_hud
 
 user32 = ctypes.windll.user32
 VK_ESCAPE = 0x1B
@@ -46,13 +48,18 @@ class Menus:
         self.g = play_bot.Game()
         r = wintypes.RECT()
         user32.GetClientRect(self.g.hwnd, ctypes.byref(r))
-        self.scale = (r.right / 784.0, r.bottom / 561.0)
+        # with a widescreen design space (widescreen_hud.py) the 4:3 screens sit
+        # centred at 800x600 design units; the clicks are scaled into that box
+        dw, dh = widescreen_hud.design_of(os.path.join(self.g.game_folder(), 'soa.exe'))
+        box_w, box_h = 800.0 * r.right / dw, 600.0 * r.bottom / dh
+        self.origin = ((r.right - box_w) / 2, (r.bottom - box_h) / 2)
+        self.scale = (box_w / 784.0, box_h / 561.0)
 
     WM_MOUSEMOVE, WM_LBUTTONDOWN, WM_LBUTTONUP = 0x200, 0x201, 0x202
     WM_KEYDOWN, WM_KEYUP = 0x100, 0x101
 
     def lparam(self, x, y):
-        cx, cy = int(x * self.scale[0]), int(y * self.scale[1])
+        cx, cy = int(self.origin[0] + x * self.scale[0]), int(self.origin[1] + y * self.scale[1])
         return (cy << 16) | (cx & 0xFFFF)
 
     def click(self, x, y):

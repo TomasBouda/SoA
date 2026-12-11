@@ -36,7 +36,8 @@ SIZE = (38, 30)           # the icon, like the other grenades'
 S = 4                     # drawn this many times larger
 
 
-def icon():
+def icon(times=1):
+    """The icon at SIZE, or at a multiple of it for a doubled sheet."""
     W, H = SIZE[0] * S, SIZE[1] * S
     # the can, drawn upright on its own canvas and then turned
     cw, ch = 60 * S // 4, 112 * S // 4
@@ -81,12 +82,23 @@ def icon():
     px, py = (W - can.width) // 2, (H - can.height) // 2
     out.alpha_composite(shadow, (px + S, py + S))
     out.alpha_composite(can, (px, py))
-    return out.resize(SIZE, Image.LANCZOS)
+    return out.resize((SIZE[0] * times, SIZE[1] * times), Image.LANCZOS)
+
+
+LOOSE = os.path.join(os.environ.get('SOA_SOURCE', os.path.join(ROOT, '_patched')), *SHEET.split('/'))
 
 
 def sheet_with_icon():
-    sheet = Image.open(io.BytesIO(zipfile.ZipFile(GUI).read(SHEET))).convert('RGBA')
-    sheet.alpha_composite(icon(), AT)
+    """The sheet with the icon in place: the doubled loose sheet
+    upscale_hud.py made, when it is there, with the icon at the doubled size
+    - the record's rectangle is in the 256 space and the engine maps it
+    proportionally - otherwise the archive's."""
+    if os.path.exists(LOOSE):
+        sheet = Image.open(LOOSE).convert('RGBA')
+    else:
+        sheet = Image.open(io.BytesIO(zipfile.ZipFile(GUI).read(SHEET))).convert('RGBA')
+    times = sheet.width // 256
+    sheet.alpha_composite(icon(times), (AT[0] * times, AT[1] * times))
     return sheet
 
 

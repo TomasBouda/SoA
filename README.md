@@ -21,6 +21,12 @@ Neither contains the game and neither can replace it.
 **It makes the game start.** The wrapper, the display mode, the settings, the
 keys on WASD - all of it done for you instead of read off a forum thread.
 
+**A HUD for your wide screen.** The game draws everything for 800 by 600 and
+stretches it over the monitor, so the minimap was an ellipse and every panel a
+third too wide. Now the game gets a design space of the monitor's own shape:
+the panels at their true shape, in four sizes, and the menus in the middle at
+their stock size.
+
 **Sharper portraits.** A soldier's face is 32 by 48 pixels and the game draws it
 at 75 by 94, which is why every portrait was a mosaic. In the textures download.
 

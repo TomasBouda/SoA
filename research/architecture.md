@@ -92,14 +92,18 @@ u32   record count
 u32   version (2)
 u32   record count
         for each: u32 ordinal, str name, u32 id, u32 flag,
-                  float x, float y, float width, float height
+                  float left, float top, float right, float bottom
 ```
 
 The coordinates are in a design space, not in screen pixels — the minimap is
-134×134, the inventory 134×538, while on screen they are roughly three times
-that size. So the engine maps the design space onto the screen with a
-**constant scale** that it computes from the resolution and that appears nowhere
-in the data.
+(8, 8)–(134, 134), the inventory (8, 320)–(134, 538), while on screen they are
+roughly three times that size. So the engine maps the design space onto the
+screen with a **constant scale** that it computes from the resolution and that
+appears nowhere in the data. (It was later found in the exe: two floats,
+1/800 and 1/600 — see "A HUD for wide screens" below. The four numbers of a
+record are the edges of a rectangle, not a position and a size; a `*_MAIN`
+layout places the panels of a screen and a panel's own layout is relative to
+its rectangle. [tools/lay.py](tools/lay.py) reads and writes them.)
 
 Verified by experiment: doubling the width and height of the minimap in the
 `.lay` made it twice as large in the game and it grew over the neighbouring
@@ -347,7 +351,13 @@ application object, the flag at `+0xC5`, written once and unconditionally at
 | 0 | `WS_OVERLAPPEDWINDOW` + `WS_EX_APPWINDOW` | title bar, resizable frame, ordinary window |
 
 [tools/patch_exe.py](tools/patch_exe.py) flips it, and the launcher writes
-it when the mode is picked. Two more things belong to the same story:
+it when the mode is picked. The window's size is two immediates on the way
+to `CreateWindowEx` (0x6280EB and 0x6280F3: 800 and 600, outside the
+frame), and in the windowed path nothing ever resizes it - the resolution
+only decided what was rendered into a client area of 784 by 561. Since
+1.38 the launcher writes the chosen resolution plus the frame there when
+Play is pressed windowed, and the shipped numbers otherwise. Two more
+things belong to the same story:
 
 * **The game minimises itself whenever it loses focus.** The handler at
   `0x628520` calls `ShowWindow(SW_MINIMIZE)` on `WM_KILLFOCUS` and it is not
@@ -532,6 +542,133 @@ The font has to be on the machine. A package that wants a font of its own
 would carry the TTF and have the launcher register it for the game's process
 (`AddFontResourceEx` with `FR_PRIVATE`, before `soa.exe` starts - or in the
 game, since the fonts are made at startup); that is not built.
+
+## A HUD for wide screens
+
+Every screen of the game is drawn in an 800 by 600 space and mapped onto the
+window with `x * W / 800` and `y * H / 600` - two scales, one per axis. On a
+4:3 monitor they are the same number; on a 16:9 one the horizontal scale is
+a third larger, so every panel is a third wider than it was drawn, the
+minimap's compass is an ellipse and the round portraits are eggs. That is
+how the game has always looked on a wide screen, and it is the one thing
+about the interface that no data file can change: the two divisors are
+constants in the exe.
+
+They are `0x7D059C` (f32 1/800) and `0x7D0598` (f32 1/600), read by an
+`fmul` inlined in about eighty places (Y2KMinimap 44 of them, SelectorUI 10,
+Y2KMission 8, DXFX 4, DXAppMain 4, the panel and caption code the rest).
+Change the two floats and the game has a design space of any size: with one
+whose aspect is the screen's, the two scales are one scale and nothing is
+stretched. That is the core of the patch in
+[tools/widescreen_hud.py](tools/widescreen_hud.py); the rest is everything
+else in the exe that knew the number 800 or 600, and the screens whose art
+cannot follow.
+
+**The mission's HUD follows, the other screens are centred.** The mission
+screen is placed by `LAY_MISSION_MAIN.lay`, absolute rectangles in the
+design space (the layout section above), and re-laying it out for a wider
+space is a matter of anchoring: a rectangle at an edge keeps its distance
+to that edge (the left column stays left, the unit bar at the bottom, the
+mission's name at the right), a rectangle that spans the space is stretched
+with it (the letterbox stripes of a cut scene, the quick selection bar), and
+any other moves by the growth of the space times where its centre was, so
+the dialogs keep their place in the picture. The re-laid-out file goes
+beside the game as a loose `Data\GUIData\Layouts\LAY_MISSION_MAIN.lay`,
+which wins over the archive. The start menu, the bunker, the loading screen
+and the editor are another matter: their backgrounds are 256-pixel tiles
+placed by code in 800 by 600 units, their 3D views are rendered into a
+texture that is shown as an 800 by 600 image, and nothing in them was ever
+meant to be wider. They are centred instead. Every screen is a
+`UIContainer` whose constructor writes its rectangle, `(0, 0, 800, 600)`,
+straight into the object (`UIContainer.cpp` 0x6AA3E5), and every panel of
+the screen is placed relative to it; the two writes become a call into a
+cave in the `.text` padding that writes `((dw-800)/2, (dh-600)/2, 800,
+600)` - and, for the mission's container, told apart by the constructor's
+return address (`Y2KMission.cpp` 0x5E83F8), `(0, 0, dw, dh)`. So each 4:3
+screen sits in the middle of the wide screen at its stock size, the way a
+4:3 monitor would show it, and the mission has the whole space. The
+mission's own full-space panels - the HUD root and the panel behind it, the
+trigger overlay, the container's catch-all - are sized by `push 600.0; push
+800.0; SetSize` and get the new size; the fifteen other sites of that shape
+belong to the 4:3 screens and keep 800 by 600. The bunker's 3D base is
+rendered across the whole window behind its centred interface, which
+happens to look right; the rooms, rendered to a texture, stay 4:3 inside
+it.
+
+**Everything else that knew the number.** The reverse constants `800.0`
+(`0x7C6DCC`) and `600.0` (`0x7C6954`) have two kinds of user, and the patch
+has to tell them apart: code that means the design space - the cursor's
+conversion back from pixels (DXAppMain), the clamps that keep a popup or a
+tooltip on the screen (UIContainer, AddHint, Combo), the camera's edge
+scrolling (Y2KCamera, which compares the cursor with `600 - margin`), the
+track list's slide, the bitmap font's scale - and code that means its own
+4:3 screen, such as the credits' scroll and the version label at the bottom
+of the single player menu, which must keep 800 and 600 now that their
+screens are centred boxes of that size. The constants therefore stay, and
+the fifteen sites of the first kind are repointed (the disp32 of a six-byte
+x87 instruction) at two floats of the design size in the padding. The font
+sizes are `n * min(W/800, H/600)` computed with fixed-point multipliers
+`2^40/800` and `2^38/600` (`Y2KApp.cpp` 0x6DA3E6..0x6DA4C1), ten `mov eax,
+imm32`, and follow the space so that the text still fits the panels. The
+mouse is the piece that took longest to find: the window procedure turns
+the pixels of a mouse message into design units on its own, with integers -
+`x * 800 / W` as `lea eax,[eax+eax*4]; lea edx,[eax+eax*4]; shl edx,5`, and
+`y * 600 / H` as a lea by 3, two by 5 and `shl 3` - eleven times, once per
+message (0x628849..0x628E3F). Until those were found every click landed
+where the 800-space said, which on a centred menu is right by symmetry and
+in a mission is off by a quarter. A `lea` of that shape is three bytes, the
+same as `imul reg, eax, imm8`, so a chain of leas becomes a chain of
+multiplies by factors of the design size and the shift is rewritten to the
+power of two that is left: 1067 is 11 * 97, 900 is 15 * 15 * 4. Two more
+things: the rectangle the render control fades in from black and dims
+behind a dialog is `(0, 0, 800, 600)` in `UIRenderControl.cpp` (0x6AC5F6)
+and gets the new size, or a mission would start with a black box over its
+left two thirds; and the frame routine clears only the depth buffer
+(`DXAppDirectDraw.cpp` 0x624BA7, `push 2`), which was fine while the scene
+covered the window and leaves stale pixels beside a centred screen, so the
+flags become `D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER`. And two more numbers
+found by playing: the terrain pick turns the cursor into a ray with
+`(x - 400) / 400` and `(300 - y) / 300` - the screen's centre and its
+inverse, `0x7D10BC`, `0x7D10B8`, `0x7D10B4`, `0x7D10B0`, in four functions
+of `Y2KLandscape.cpp` - so with the wider space a soldier walked a third
+further right than the click; the selection markers and the hints go the
+other way with the same four (`SelectorUI.cpp`, `AddHint.cpp`), the camera
+asks which half of the screen the cursor is in with them (`Y2KCamera.cpp`),
+and whether it is on the screen at all against `799.0` and `599.0`
+(`0x7D32A0`, `0x7D329C`). All of those are repointed at the same block of
+floats in the padding: dw, dh, dw-1, dh-1, dw/2, 2/dw, dh/2, 2/dh. A
+distance compared with 400.0 in `Y2KKIUnit.cpp` and a factor of 300 in a
+script mean the numbers and stay. And one thing the centring itself broke:
+a dragged item follows the cursor by `SetPos(mouse - grab)` on a child of
+the container (`UIContainer.cpp` 0x6AAC24), the mouse absolute and the
+position relative, so in a centred bunker the item rode (dw-800)/2 to the
+right of the cursor; the two `fsub`s go through a cave that subtracts the
+container's own left and top as well.
+
+**What it looks like, and the sizes.** With a design space of 1067 by 600
+on a 16:9 screen the mission's HUD is exactly the size it shipped at,
+unstretched, with a third more of the world beside it; the menus and the
+bunker fill the height of the screen as they would a 4:3 monitor, black at
+both sides. A taller space makes the HUD smaller and the menus with it:
+720, 900 and 1080 rows put the HUD at five sixths, two thirds and five
+ninths of the shipped size, and the menus at the same fraction of the
+screen's height. The launcher offers the four as "Unstretched, large /
+medium / small / tiny" in its HUD box, on by default at the large size, and
+picks the width by the aspect of the resolution chosen when Play is
+pressed. It cannot run the script, so it carries the outcome:
+`widescreen_hud.py --variants` writes `WidescreenData.cs`, the 97 sites the
+patch touches, their bytes as shipped and the bytes and the layout of every
+variant - seven aspects from 4:3 to 32:9 times four sizes - and the launcher
+writes one set or the other, refusing an exe whose sites hold anything it
+does not know. `check.py` regenerates the table and compares.
+
+Two things were seen and left. The mouse code's factors are bytes, so a
+width has to be a product of two numbers under 128 times a power of two;
+the nearest such number is never more than a unit or two from the aspect's,
+a stretch no eye sees. And in the single player menus the sky of the 3D
+background is drawn across the left margin of the centred screen but not
+the right, a rectangle somewhere that runs from zero to the screen's right
+edge; it is the sky, it moves, and it was not worth another day.
 
 ## The command console: it exists, and it cannot be opened
 

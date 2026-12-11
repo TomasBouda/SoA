@@ -148,8 +148,11 @@ $state = if (Test-Path $stateFile) { Get-Content $stateFile -Raw | ConvertFrom-J
 
 # The M34's data files are generated into the package from three scripts,
 # so those count as game data too: a change to the grenade is a minor bump.
+# So do the wide screen HUD's exe patch and mission layout, which the
+# launcher writes from a table two scripts make.
 $dataFingerprint = Fingerprint @($Source, (Join-Path $PSScriptRoot 'mod_m34.py'),
-                                 (Join-Path $PSScriptRoot 'm34_icon.py'), (Join-Path $PSScriptRoot 'm34_patch.py'))
+                                 (Join-Path $PSScriptRoot 'm34_icon.py'), (Join-Path $PSScriptRoot 'm34_patch.py'),
+                                 (Join-Path $PSScriptRoot 'widescreen_hud.py'), (Join-Path $PSScriptRoot 'lay.py'))
 $launcherFingerprint = Fingerprint @((Join-Path $PSScriptRoot 'launcher'))
 
 $numbers = $state.version.Split('.') | ForEach-Object { [int]$_ }
@@ -194,9 +197,19 @@ if ($Generate) {
     $env:SOA_SOURCE = $Source
     $steps = @(
         @{ what = 'the sounds the game asks for and never shipped'; run = @('fix_missing_sounds.py', '--install') },
-        @{ what = 'the interface, with its dark and light pulled apart'; run = @('hud_contrast.py', '--apply') },
         @{ what = 'the portraits'; run = @('upscale_faces.py', '--apply') }
     )
+    # The interface's sheets are doubled through the model too; without torch
+    # they still get their contrast pulled apart, at the shipped size.
+    $steps += @{ what = 'the mission interface, doubled and with its dark and light pulled apart'
+                 run = @('upscale_hud.py', '--apply') + $(if ($NoUpscale) { @('--no-upscale') } else { @() }) }
+    # The bunker's room tabs, redrawn by hand: when the pictures are there they
+    # go into the two sheets over what upscale_hud.py made of them.
+    $tabs = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..unker-tabs
+ew'))
+    if (Test-Path (Join-Path $tabs 'lab.png')) {
+        $steps += @{ what = 'the redrawn room tabs of the bunker'; run = @('bunker_tabs.py', '--compose', $tabs) }
+    }
     if (-not $NoUpscale) {
         $steps += @{ what = 'the object textures'; run = @('upscale_textures.py', 'ALL', '--install') }
         $steps += @{ what = 'the terrain textures'; run = @('upscale_terrain.py', '--install') }
@@ -430,6 +443,8 @@ $src = @((Join-Path $PSScriptRoot 'launcher\App.cs'),
          (Join-Path $PSScriptRoot 'launcher\Remote.cs'),
          (Join-Path $PSScriptRoot 'launcher\Saves.cs'),
          (Join-Path $PSScriptRoot 'launcher\SelfTest.cs'),
+         (Join-Path $PSScriptRoot 'launcher\Widescreen.cs'),
+         (Join-Path $PSScriptRoot 'launcher\WidescreenData.cs'),
          $versionCs)
 # The WPF reference assemblies. System.dll and System.Core.dll are not listed -
 # csc adds them itself and a manual reference would end in a double import
@@ -685,6 +700,15 @@ What is different from the original
   the name is all that is changed; and a frame the graphics driver refuses
   is skipped instead of closing the game, which is what a lost full screen
   used to do in the middle of loading a save
+* a HUD for wide screens: the game draws everything for 800 by 600 and
+  stretches it onto the window, so on a 16:9 monitor the minimap is an
+  ellipse and every panel a third wider than drawn. The launcher's HUD box
+  gives the game a design space of the monitor's own shape instead: the
+  mission's panels at their true shape, in four sizes - the smaller, the
+  more of the world is on screen beside them - and the menus and the bunker
+  in the middle of the screen at their stock size, black beside them. It is
+  on by default at the shipped size; "Stretched to the screen" is the game
+  as it was.
 
 Saved games
 -----------
@@ -702,7 +726,7 @@ When something does not work
   default: the desktop resolution, alt-tab in an instant, no exclusive mode.
   Full screen (exclusive) is the old way and it is the one that can lose the
   picture or the mouse after a switch to another window; Windowed is a framed
-  window that fits the desktop.
+  window of the chosen resolution (the list offers what fits the desktop).
 '@
 }
 [IO.File]::WriteAllText((Join-Path $Out 'readme.txt'), $readme, [Text.Encoding]::Default)

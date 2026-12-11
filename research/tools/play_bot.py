@@ -387,8 +387,12 @@ class Game:
                 new = set(glob.glob(pattern)) - before
                 if new:
                     shot = new.pop()
-                    time.sleep(0.2)                     # let the game finish writing
-                    shutil.move(shot, path)
+                    for _ in range(50):                 # the game is still writing it
+                        try:
+                            shutil.move(shot, path)
+                            return path
+                        except PermissionError:
+                            time.sleep(0.1)
                     return path
         self.print_window(path)
         return path

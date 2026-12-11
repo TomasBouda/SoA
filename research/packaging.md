@@ -122,7 +122,7 @@ ever appeared.
 
 The interface contrast, the upscaled textures and the sound fix become things
 the kit *does* to an installation, with an undo, rather than things it carries.
-`hud_contrast.py` already works this way; the others would need the same
+`upscale_hud.py` already works this way; the others would need the same
 treatment.
 
 ### 6. A check and a readme for each

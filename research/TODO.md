@@ -571,19 +571,39 @@ the console window can now `quicksave` and `quickload`
       there about the interface: the extra size is **not** thrown away.
 
 
-- [ ] **Is the interface stretched on 16:9?** The mission screen is designed
-      for 800 by 600 and its panels are declared 1:1 with that space, so at
-      1920 by 1080 they are magnified 2.4 across and 1.8 down - two different
-      numbers. If that is real, the interface is a third too wide and no
-      sharpening touches it. One screenshot settles it: put a circle on a panel
-      sheet and see whether it comes back a circle. See
-      [upscale.md](upscale.md).
-- [ ] **Enlarge the rest of the interface.** The panels magnify by the same
-      amount the portraits did, and the portraits came out well. It needs
-      `hud_contrast.py` folded into the same tool first - the two write the
-      same files. Worth doing after the question above, because a stretched
-      interface is not worth sharpening.
-- [ ] **The size of the game window.** Windowed mode works (see
+- [x] ~~**Is the interface stretched on 16:9?**~~ It was - the minimap's
+      compass was an ellipse - and it is not any more: the launcher's HUD box
+      gives the game a design space of the screen's own aspect, the mission's
+      HUD unstretched in four sizes and the menus centred at their stock size.
+      The whole story, and what was left, is in
+      [architecture.md](architecture.md), "A HUD for wide screens";
+      [tools/widescreen_hud.py](tools/widescreen_hud.py) is the patch.
+- [ ] **The wide screen HUD, what is left.** The sky of the single player
+      menus' 3D background is drawn across the left margin of the centred
+      screen and not the right (a rectangle from zero to the screen's right
+      edge, not found). The bunker's rooms are rendered to a texture shown as
+      an 800 by 600 image inside the centred screen; a room across the whole
+      window would need the camera's aspect and the texture's size followed,
+      not just the image. And the 4:3 screens could be given the height of
+      the screen whatever the HUD's size, if the design space were switched
+      between the mission and the rest at run time - it means the fonts,
+      which are made once at startup and again at each mission load, being
+      made for the space they are drawn in; a day's work that was not started.
+- [x] ~~**Enlarge the rest of the interface.**~~ Done once the stretch was
+      gone: [tools/upscale_hud.py](tools/upscale_hud.py) doubles the 48 sheets
+      of the mission interface through the model for drawn content and pulls
+      their contrast apart in the same pass - it is `hud_contrast.py` with the
+      enlargement folded in, and it owns the files. The bunker, the start menu
+      and the loading screens (1400 sheets, 80 MB packed, 300 MB doubled) are
+      not done; they are magnified as much and would gain as much, at the
+      price of a package four times the size. See [upscale.md](upscale.md).
+- [x] ~~**The size of the game window.**~~ Done the third way, the one
+      below: the two immediates that size the window on its way to
+      `CreateWindowEx` (`DXAppMain.cpp` 0x6280EB, 800 and 600) get the chosen
+      resolution plus the frame when Play is pressed in windowed mode, and
+      the client area is the resolution. The earlier entry stands as the
+      record of what did not work:
+- [ ] ~~**The size of the game window.**~~ Windowed mode works (see
       [architecture.md](architecture.md)), but the window keeps the size it was
       created with - the chosen resolution only decides what is rendered into
       it.
@@ -606,7 +626,7 @@ the console window can now `quicksave` and `quickload`
       display mode instead of the monitor rectangle, which needs a code cave.
       Forcing `Resolution` in dgVoodoo was already tried - the image follows,
       the window does not.
-- [x] ~~**The GUI is moddable.**~~ [tools/hud_contrast.py](tools/hud_contrast.py)
+- [x] ~~**The GUI is moddable.**~~ `hud_contrast.py`, now [tools/upscale_hud.py](tools/upscale_hud.py),
       takes the 47 pictures that make up the mission interface out of
       `gui.ubn`, pulls their dark and light apart and lifts them a little, and
       writes them back as loose files, which the engine reads in preference to

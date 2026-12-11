@@ -338,6 +338,37 @@ the faces were, per element and with the model for drawn content; and
 `hud_contrast.py` folded into the same tool, because the two write the same
 files and cannot both own them.
 
+*Both have happened.* The stretch was answered first - not by measuring, by
+removing it: the launcher's HUD box gives the game a design space of the
+screen's aspect (architecture.md, "A HUD for wide screens"), after which a
+panel is magnified by one number and the sheet's detail is what the screen
+shows. [tools/upscale_hud.py](tools/upscale_hud.py) is `hud_contrast.py`
+with the doubling folded in: each of the 48 mission and shared sheets goes
+through the drawn-content model as a whole (the panels are not cells with
+gutters, so nothing is taken apart), its alpha resampled on its own and put
+back, and then through the same contrast curve as before. 14 MB of loose
+files against 3.6 MB in the archive. At 2560 by 1440 the large unstretched
+HUD draws the 126-pixel-wide panels at 302 pixels, and now has 252 to draw
+them from instead of 126. The bunker, the start menu and the loading screens
+are not done: 1400 sheets, 80 MB in the archive, some 300 MB doubled.
+
+*And then redrawn.* [tools/gui_catalog.py](tools/gui_catalog.py) takes every
+picture of the interface out of `gui.ubn` as a whole (the tiles joined, a
+screen cropped to the 800 by 600 that is shown) with an index of what each
+one is, and puts a redrawn one back as tiles at the nearest whole multiple
+of its size, with the original's transparency and no more than the
+drawing's own. The whole interface was redrawn by an image model from those
+pictures (`_research/gui-catalog/new`), and about two thirds of it went into
+the game: the room backgrounds of the bunker, the panels, the dialogs, the
+menu screens. What did not - `new-rejected/` - is what a drawing cannot be
+trusted with: sheets of small elements cut by rectangles (the ring menu's
+icons, the item icons, the energy bars, the portraits, the controls), where
+a redrawn element is never quite in its cell; the welcome ring, whose
+pieces meet edge to edge; the fade, drawn grey where it was black, which
+faded every mission in from white; and the loading screens. Those keep the
+enlarged sheets. A drawing of another shape than the original is skipped
+outright.
+
 **And one question first.** 2.4 across against 1.8 down is not the same number.
 If that is what the engine really does, the whole interface is stretched by a
 third on a 16:9 screen and no amount of sharpening addresses it. Measuring it
