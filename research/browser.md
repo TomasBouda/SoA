@@ -43,7 +43,7 @@ What was built, outside this repository (`F:\Root\Build`):
 
 The page:
 
-    soa.html?app=soa&p=csmt-on.bat&resolution=800x600&sound=true&auto=true&audioFreq=22050
+    soa.html?app=soa&p=csmt-off.bat&resolution=800x600&sound=true&auto=true&audioFreq=22050
 
 ## How it was measured
 
@@ -115,6 +115,15 @@ and 226 s that way, and in 252 and 232 s with the loader on the main thread
 (from the click on the save to the mission's first frames, alternating runs).
 The launchers without the command stream thread, and `soa.exe` started
 directly, still need sync_load.
+
+**Not for every mission, though.** New Campaign → Normal stops on the first
+mission's loading screen (the tips and the gears) about a minute in with the
+same `attachShader: parameter 2 is not of type 'WebGLShader'`, on the live site
+and in two different browsers (2026-12-11). Something on that path still makes
+GL calls outside the command stream thread. With `csmt-off.bat` the same
+mission loads in about four minutes behind a black screen and plays at about
+12 frames a second, so the site starts the game with `csmt-off.bat` again (web
+0.1.1) until the command stream path is fixed.
 
 ## Where the time goes now
 
@@ -623,7 +632,7 @@ on and clicked, gave 47.5 to 48.1 frames a second in the menu and 16.9 to
 [tools/web/site](tools/web/site) is the launcher (`index.html`) and the game
 page (`soa.html`) around Boxedwine's shell, which keeps the element ids the
 shell looks for. The launcher remembers the sound, sound quality and frame
-counter settings and builds the game's URL from them (`p=csmt-on.bat`, sound
+counter settings and builds the game's URL from them (`p=csmt-off.bat`, sound
 on at 22,050 Hz); the game page shows the real download in megabytes, then
 "Starting Windows and the game" until the first frame. The pictures in
 `site/art` are the game's intro pictures from `gui.ubn`.
