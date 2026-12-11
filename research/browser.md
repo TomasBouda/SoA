@@ -43,7 +43,7 @@ What was built, outside this repository (`F:\Root\Build`):
 
 The page:
 
-    soa.html?app=soa&p=csmt-off.bat&resolution=800x600&sound=true&auto=true&audioFreq=22050
+    soa.html?app=soa&p=csmt-on.bat&overlay=wine.zip&resolution=800x600&sound=true&auto=true&audioFreq=22050
 
 ## How it was measured
 
@@ -116,14 +116,20 @@ and 226 s that way, and in 252 and 232 s with the loader on the main thread
 The launchers without the command stream thread, and `soa.exe` started
 directly, still need sync_load.
 
-**Not for every mission, though.** New Campaign → Normal stops on the first
-mission's loading screen (the tips and the gears) about a minute in with the
-same `attachShader: parameter 2 is not of type 'WebGLShader'`, on the live site
-and in two different browsers (2026-12-11). Something on that path still makes
-GL calls outside the command stream thread. With `csmt-off.bat` the same
-mission loads in about four minutes behind a black screen and plays at about
-12 frames a second, so the site starts the game with `csmt-off.bat` again (web
-0.1.1) until the command stream path is fixed.
+**The launchers need the rebuilt DLLs.** The first site (web 0.1.0) started
+`csmt-on.bat` without `overlay=`, so the game ran on Boxedwine's own DLLs:
+no command stream thread, but `soa-csmt.exe`'s loader thread. New Campaign →
+Normal then stopped about a minute into the first mission's loading screen
+with the same `attachShader: parameter 2 is not of type 'WebGLShader'`. The
+sign is the start of the log: only the DLLs that read `webgl_csmt` print
+"Allowing the command stream thread for the WebGL-compatible profile." Logged
+per worker, a new thread made a context and one shader of its own and then
+attached shader 270 from the menu's thread, as before sync_load. With
+`overlay=wine-step19.zip` the same mission loaded behind the game's loading
+screen and the briefing ran at 16 frames a second. Web 0.1.1 went back to
+`csmt-off.bat` before the cause was clear; since 0.1.2 the site serves the
+step-17 DLLs as `wine.zip` (the DLLs the last measurements used; 18 and 19
+only add diagnostics) and the launcher starts `csmt-on.bat&overlay=wine.zip`.
 
 ## Where the time goes now
 
@@ -632,14 +638,14 @@ on and clicked, gave 47.5 to 48.1 frames a second in the menu and 16.9 to
 [tools/web/site](tools/web/site) is the launcher (`index.html`) and the game
 page (`soa.html`) around Boxedwine's shell, which keeps the element ids the
 shell looks for. The launcher remembers the sound, sound quality and frame
-counter settings and builds the game's URL from them (`p=csmt-off.bat`, sound
+counter settings and builds the game's URL from them (`p=csmt-on.bat`, `overlay=wine.zip`, sound
 on at 22,050 Hz); the game page shows the real download in megabytes, then
 "Starting Windows and the game" until the first frame. The pictures in
 `site/art` are the game's intro pictures from `gui.ubn`.
 
 It runs at https://soa.tomlabs.xyz: nginx serves a release folder, deployed
 by `/azure-pipelines-web.yml` on a `web-v<version>` tag. The 740 MB of
-inputs (engine, `boxedwine.zip`, `soa.zip`) are not in the pipeline: they are
+inputs (engine, `boxedwine.zip`, `wine.zip`, `soa.zip`) are not in the pipeline: they are
 uploaded once by [deploy/publish_inputs.ps1](tools/web/deploy/publish_inputs.ps1)
 and named by their hash, and `site/inputs.json` says which ones a release
 links. The decisions are in [tools/web/docs/decisions](tools/web/docs/decisions).
