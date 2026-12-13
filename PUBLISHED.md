@@ -51,7 +51,7 @@ From `_public/docs/img/patches/`: `*.png`, `*.jpg`
 - docs/img/patches/m34-hud-hint.jpg
 - docs/img/patches/menu-centred.jpg
 
-## `research/` - 21 files
+## `research/` - 24 files
 
 The research: architecture.md, cheats.md, TODO.md and the rest.
 
@@ -62,6 +62,9 @@ From `_research/`: `*.md`
 - research/browser.md
 - research/cheats.md
 - research/classes.md
+- research/d3d7-inventory-report.md
+- research/d3d7-inventory.md
+- research/d3d7-native-layer.md
 - research/dataset-format.md
 - research/editor-scripting.md
 - research/editor.md

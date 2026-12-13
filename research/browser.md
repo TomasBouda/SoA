@@ -41,7 +41,8 @@ What was built, outside this repository (`F:\Root\Build`):
   overlay: frames the game presents a second (it wraps
   `Module.boxedwinePresentFrame`) and frames the page paints a second.
 
-The page:
+The page (`overlay=wine.zip` for the measurements below, `overlay=d3d7.zip` for the native
+layer the site uses since web 0.2.0):
 
     soa.html?app=soa&p=csmt-on.bat&overlay=wine.zip&resolution=800x600&sound=true&auto=true&audioFreq=22050
 
@@ -54,7 +55,9 @@ saw with MechCommander 2 too. The numbers below are from Chrome 158 headless
 (`--headless=new --use-angle=d3d11 --enable-gpu`, hardware WebGL: ANGLE
 Direct3D 11 on an RTX 3080 Ti), muted, with its own profile, driven through
 the DevTools protocol ([tools/web/cdp.mjs](tools/web/cdp.mjs): `nav`,
-`click x y`, `shot file`, `eval js`) so nothing touches the desktop's mouse.
+`click x y`, `shot file`, `eval js`, `key Enter`, `type text`) so nothing touches the desktop's
+mouse. [tools/web/bidi.mjs](tools/web/bidi.mjs) does the same for a headless Firefox over
+WebDriver BiDi, plus `log pattern` for its console.
 [tools/web/gl-rates.js](tools/web/gl-rates.js), evaluated in the page, gives
 GL calls a second over five seconds from the counters build.
 
@@ -129,7 +132,9 @@ attached shader 270 from the menu's thread, as before sync_load. With
 screen and the briefing ran at 16 frames a second. Web 0.1.1 went back to
 `csmt-off.bat` before the cause was clear; since 0.1.2 the site serves the
 step-17 DLLs as `wine.zip` (the DLLs the last measurements used; 18 and 19
-only add diagnostics) and the launcher starts `csmt-on.bat&overlay=wine.zip`.
+only add diagnostics) and the launcher starts `csmt-on.bat&overlay=wine.zip`. Since 0.2.0
+it starts `overlay=d3d7.zip`, the native DirectDraw 7 layer ([d3d7-native-layer.md](d3d7-native-layer.md)),
+and `wine.zip` is the field kit's "Draw through Wine".
 
 ## Where the time goes now
 
@@ -638,14 +643,14 @@ on and clicked, gave 47.5 to 48.1 frames a second in the menu and 16.9 to
 [tools/web/site](tools/web/site) is the launcher (`index.html`) and the game
 page (`soa.html`) around Boxedwine's shell, which keeps the element ids the
 shell looks for. The launcher remembers the sound, sound quality and frame
-counter settings and builds the game's URL from them (`p=csmt-on.bat`, `overlay=wine.zip`, sound
-on at 22,050 Hz); the game page shows the real download in megabytes, then
+counter settings and the renderer, and builds the game's URL from them (`p=csmt-on.bat`,
+`overlay=d3d7.zip` or with "Draw through Wine" `overlay=wine.zip`, sound on at 22,050 Hz); the game page shows the real download in megabytes, then
 "Starting Windows and the game" until the first frame. The pictures in
 `site/art` are the game's intro pictures from `gui.ubn`.
 
 It runs at https://soa.tomlabs.xyz: nginx serves a release folder, deployed
 by `/azure-pipelines-web.yml` on a `web-v<version>` tag. The 740 MB of
-inputs (engine, `boxedwine.zip`, `wine.zip`, `soa.zip`) are not in the pipeline: they are
+inputs (engine, `boxedwine.zip`, `wine.zip`, `d3d7.zip`, `soa.zip`) are not in the pipeline: they are
 uploaded once by [deploy/publish_inputs.ps1](tools/web/deploy/publish_inputs.ps1)
 and named by their hash, and `site/inputs.json` says which ones a release
 links. The decisions are in [tools/web/docs/decisions](tools/web/docs/decisions).
@@ -654,9 +659,48 @@ links. The decisions are in [tools/web/docs/decisions](tools/web/docs/decisions)
     .\tools\web\deploy\publish_inputs.ps1 -Inputs <that folder> -Key <codexdeploy key>
     git tag web-v0.1.0 && git push origin web-v0.1.0                    # the pipeline deploys
 
-## Next
+## Next: less emulation between the game and WebGL
 
-1. A whole mission with chaining.
-2. The loading screen without the command stream thread: with the loader on
-   the main thread it stays black for about four minutes. Pumping a frame from
-   the loader's progress callback would bring it back.
+There is no source code, so the game itself cannot be ported. What can change
+is the stack under it: the game's x86 code, Boxedwine's JIT, Linux and Wine
+emulated, Wine's ddraw and WineD3D (emulated x86 too), OpenGL, WebGL. In the
+mission about 60 % of the game's thread is Direct3D (above), some 30,000
+small calls a second, each an emulated x86 function with Wine's locking. In
+order of gain for the work:
+
+1. **Inventory** the DirectDraw7 and Direct3D7 calls the game makes, and the
+   values it passes ([d3d7-inventory.md](d3d7-inventory.md), diagnostic step
+   20). Done for the menu, a mission load and a mission start: one device, one
+   texture stage, a dozen render states, eight vertex formats, fixed-function
+   lighting, vertex fog, 32-bit textures and a few render targets. A fight and
+   the in-game screens are still to count.
+2. **A native DirectDraw7/Direct3D7 layer over WebGL** in the engine, the way
+   Boxedwine already hands OpenGL to the host. It removes the emulated
+   Direct3D work (at most about double the game thread's frame rate, less in
+   practice), the one-context-per-thread problem and the command stream
+   thread. Direct3D 7 is fixed-function and the game uses part of it. How it
+   would plug in, the same way Boxedwine's `libGL.so` reaches the host
+   (`int 0x99`): [d3d7-native-layer.md](d3d7-native-layer.md).
+   **Built and measured** (2026-12-12): the menu, B8_V2 and a fight draw as on
+   Wine; the B8_V2 start runs 2.5 times as fast (36 against 14 frames a
+   second), a fight 3.4 to 9 times (17–36 against 4–5). That is more than the
+   profile above promised; where the rest comes from is not measured yet.
+   The game's loader thread works with it too, so the loading screen stays.
+   A mission played through to its end (saves, loads, the base, the next mission) works; in
+   Firefox both paths lose the wasm JIT to `out of memory` at the end of a load, see the layer's
+   notes.
+3. **Compile `soa.exe` ahead of time** to wasm, with the JIT kept for targets
+   the compiler did not foresee: no compile stalls, and most of the ~650 MB of
+   compiled blocks gone.
+4. **A thin Win32 layer instead of Wine** (as retrowin32 does), only the calls
+   the game makes. The largest and riskiest step; to be evaluated after 3.
+
+A full decompilation to C is not planned: years of work, and legally the most
+sensitive way.
+
+Smaller items:
+
+* A whole mission with chaining.
+* The loading screen without the command stream thread: with the loader on
+  the main thread it stays black for about four minutes. Pumping a frame from
+  the loader's progress callback would bring it back.
