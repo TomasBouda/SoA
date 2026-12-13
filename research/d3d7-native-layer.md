@@ -347,3 +347,8 @@ loads the same way (218 s), and the fight ran at 27–44 frames a second.
   visible window was not seen.
 
 The computer slept twice during the Firefox runs, so the Firefox load times are not given.
+
+**Live** (2026-12-13). Web 0.2.0 on https://soa.tomlabs.xyz starts the game with `overlay=d3d7.zip`
+on the engine from `soa/d3d7-native` ef033a9. In headless Chrome against the live site B8_V2 loaded
+in 294 s behind the moving loading screen and ran at 36–39 frames a second
+([live.png](tools/web/d3d7/live.png)).
